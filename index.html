@@ -152,15 +152,6 @@ button:disabled {
   color: #9c4938;
 }
 
-input {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #cbd6c9;
-  border-radius: 10px;
-  font: inherit;
-  margin: 8px 0 12px;
-}
-
 .controls {
   display: grid;
   gap: 10px;
@@ -178,6 +169,16 @@ footer {
   margin-top: 25px;
   color: #728174;
   font-size: 12px;
+}
+
+.live {
+  background: #dcefd9;
+  color: #27623a;
+}
+
+.offline {
+  background: #f6e8e2;
+  color: #9c4938;
 }
 
 @media(max-width: 700px) {
@@ -288,8 +289,6 @@ footer {
 
 <div class="grid">
 
-  <!-- Soil Moisture -->
-
   <section class="card">
 
     <small>SOIL MOISTURE</small>
@@ -300,13 +299,9 @@ footer {
       <div class="fill" id="fill"></div>
     </div>
 
-    <p class="muted">
-      Relative sensor reading
-    </p>
+    <p class="muted">Relative sensor reading</p>
 
   </section>
-
-  <!-- Soil Condition -->
 
   <section class="card">
 
@@ -320,8 +315,6 @@ footer {
 
   </section>
 
-  <!-- Pump Status -->
-
   <section class="card">
 
     <small>PUMP SIGNAL</small>
@@ -329,18 +322,16 @@ footer {
     <div class="large" id="pump">—</div>
 
     <p class="muted">
-      Not a water-flow measurement
+      Pump telemetry unavailable
     </p>
 
   </section>
-
-  <!-- Moisture Graph -->
 
   <section class="card wide">
 
     <div class="row">
       <h2>Moisture trends</h2>
-      <small>Recent readings</small>
+      <small>Live readings</small>
     </div>
 
     <canvas class="chart" id="chart"></canvas>
@@ -352,12 +343,10 @@ footer {
     </div>
 
     <p class="muted">
-      Stored cloud history · latest 300 readings
+      Realtime cloud history · latest 300 readings
     </p>
 
   </section>
-
-  <!-- Watering Settings -->
 
   <section class="card">
 
@@ -391,13 +380,11 @@ footer {
       3 cycles per 12-hour window
     </p>
 
-    <small id="message">
-      Watering controls remain local to the ESP32.
+    <small>
+      Remote watering controls unavailable.
     </small>
 
   </section>
-
-  <!-- Raw Sensor Value -->
 
   <section class="card">
 
@@ -407,8 +394,6 @@ footer {
 
   </section>
 
-  <!-- System Uptime -->
-
   <section class="card">
 
     <small>SYSTEM UPTIME</small>
@@ -416,8 +401,6 @@ footer {
     <div class="large" id="uptime">—</div>
 
   </section>
-
-  <!-- Plant Care -->
 
   <section class="card">
 
@@ -438,23 +421,42 @@ footer {
 </div>
 
 <footer id="footer">
-  Connecting to cloud…
+  Connecting to Supabase Realtime…
 </footer>
 
 </main>
 
+<!-- Supabase JavaScript Library -->
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script>
 
 // ======================================
-// Configuration
+// Supabase Configuration
 // ======================================
 
-const REFRESH_INTERVAL = 5000;
-const OFFLINE_THRESHOLD = 180000;
+const SUPABASE_URL =
+  'https://nnjpqzomzoevkqdzodqm.supabase.co';
+
+const SUPABASE_KEY =
+  'sb_publishable_V75LSHnfoFD2XctuiY1QeA_L3vLozKJ';
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+const PLANT_ID = 'mint-01';
+const MAX_READINGS = 300;
+const OFFLINE_THRESHOLD = 30000;
 
 const $ = id => document.getElementById(id);
 
-let points = [];
+let readings = [];
+let latestReading = null;
+let realtimeConnected = false;
+let historyError = false;
 
 // ======================================
 // Draw Moisture Graph
@@ -498,9 +500,10 @@ function draw() {
 
     x.fillStyle = '#728174';
     x.fillText(v + '%', 0, y(v) + 4);
+
   }
 
-  // Dry and wet threshold lines
+  // Dry and wet thresholds
 
   for (const [v, col] of [
     [30, '#c68b6b'],
@@ -514,30 +517,38 @@ function draw() {
     x.moveTo(L, y(v));
     x.lineTo(R, y(v));
     x.stroke();
+
   }
 
   x.setLineDash([]);
 
-  // Moisture readings
+  // Draw moisture line
 
   x.strokeStyle = '#578660';
   x.lineWidth = 2.5;
 
   x.beginPath();
 
-  points.forEach((p, i) => {
+  readings.forEach((p, i) => {
 
     const px =
       L + (R - L) * i /
-      Math.max(1, points.length - 1);
+      Math.max(1, readings.length - 1);
 
-    if (!i || p.t - points[i - 1].t > 180000) {
+    const currentTime =
+      Date.parse(p.created_at);
 
-      x.moveTo(px, y(p.v));
+    const previousTime = i
+      ? Date.parse(readings[i - 1].created_at)
+      : 0;
+
+    if (!i || currentTime - previousTime > 180000) {
+
+      x.moveTo(px, y(p.moisture));
 
     } else {
 
-      x.lineTo(px, y(p.v));
+      x.lineTo(px, y(p.moisture));
 
     }
 
@@ -545,15 +556,13 @@ function draw() {
 
   x.stroke();
 
-  // Display single reading as a dot
-
-  if (points.length === 1) {
+  if (readings.length === 1) {
 
     x.beginPath();
 
     x.arc(
       L,
-      y(points[0].v),
+      y(readings[0].moisture),
       3,
       0,
       Math.PI * 2
@@ -561,168 +570,304 @@ function draw() {
 
     x.fillStyle = '#578660';
     x.fill();
+
   }
 }
 
 // ======================================
-// Fetch Latest Cloud Readings
+// Connection Status
 // ======================================
 
-async function poll() {
+function updateConnectionStatus() {
 
-  try {
+  const badge = $('connection');
 
-    const response = await fetch(
-      '/api/readings',
+  badge.classList.remove('live', 'offline');
+
+  if (!realtimeConnected) {
+
+    badge.textContent = 'REALTIME DISCONNECTED';
+    badge.classList.add('offline');
+
+    return;
+  }
+
+  if (!latestReading) {
+
+    badge.textContent = 'WAITING FOR DEVICE';
+
+    return;
+  }
+
+  const age =
+    Date.now() -
+    Date.parse(latestReading.created_at);
+
+  if (age > OFFLINE_THRESHOLD) {
+
+    badge.textContent = 'DEVICE DATA STALE';
+    badge.classList.add('offline');
+
+  } else {
+
+    badge.textContent = '● LIVE';
+    badge.classList.add('live');
+
+  }
+}
+
+// ======================================
+// Update Dashboard
+// ======================================
+
+function updateDashboard(data) {
+
+  latestReading = data;
+
+  const moisture = Number(data.moisture);
+
+  $('moisture').textContent =
+    moisture.toFixed(1) + '%';
+
+  $('fill').style.width =
+    moisture + '%';
+
+  $('raw').textContent = data.raw;
+
+  if (moisture <= 30) {
+
+    $('condition').textContent = 'DRY';
+
+    $('advice').textContent =
+      'Below watering threshold';
+
+  } else if (moisture <= 70) {
+
+    $('condition').textContent = 'MOIST';
+
+    $('advice').textContent =
+      'Within prototype moisture range';
+
+  } else {
+
+    $('condition').textContent = 'WET';
+
+    $('advice').textContent =
+      'Above wet threshold';
+
+  }
+
+  const timestamp =
+    new Date(data.created_at).toLocaleString(
+      'en-SG',
       {
-        cache: 'no-store'
+        timeZone: 'Asia/Singapore'
       }
     );
 
-    if (!response.ok) {
+  $('footer').textContent =
+    'Last reading: ' + timestamp +
+    ' (SGT) · Realtime monitoring' +
+    (historyError ? ' · History unavailable' : '');
 
-      throw new Error(
-        'HTTP ' + response.status
-      );
+  updateConnectionStatus();
+}
 
+// ======================================
+// Merge Readings and Remove Duplicates
+// ======================================
+
+function mergeReadings(newRows) {
+
+  const unique = new Map();
+
+  for (const row of [...readings, ...newRows]) {
+
+    unique.set(String(row.id), row);
+
+  }
+
+  readings = Array.from(unique.values())
+    .sort((a, b) => {
+
+      return Date.parse(a.created_at) -
+             Date.parse(b.created_at) ||
+             Number(a.id) - Number(b.id);
+
+    })
+    .slice(-MAX_READINGS);
+
+  if (readings.length > 0) {
+
+    updateDashboard(
+      readings[readings.length - 1]
+    );
+
+  }
+
+  draw();
+}
+
+// ======================================
+// Load Historical Readings
+// ======================================
+
+async function loadHistory() {
+
+  try {
+
+    const { data, error } = await db
+      .from('sensor_readings')
+      .select('id,moisture,raw,created_at')
+      .eq('plant_id', PLANT_ID)
+      .order('created_at', {
+        ascending: false
+      })
+      .order('id', {
+        ascending: false
+      })
+      .limit(MAX_READINGS);
+
+    if (error) {
+      throw error;
     }
 
-    const rows = await response.json();
+    historyError = false;
 
-    if (!Array.isArray(rows)) {
+    mergeReadings(data || []);
 
-      throw new Error('Invalid API response');
+    if (readings.length === 0) {
 
-    }
-
-    // Update graph
-
-    points = rows.map(d => ({
-      v: d.moisture,
-      t: Date.parse(d.created_at)
-    }));
-
-    draw();
-
-    // Get latest reading
-
-    const d = rows.at(-1);
-
-    const online =
-      d &&
-      Date.now() - Date.parse(d.created_at)
-      < OFFLINE_THRESHOLD;
-
-    // Connection status
-
-    $('connection').textContent = online
-      ? '● RECENT DEVICE DATA'
-      : 'DEVICE OFFLINE / NO RECENT DATA';
-
-    // Moisture percentage
-
-    $('moisture').textContent = d
-      ? d.moisture.toFixed(1) + '%'
-      : '—';
-
-    // Moisture progress bar
-
-    $('fill').style.width = d
-      ? d.moisture + '%'
-      : '0%';
-
-    // Soil condition
-
-    $('condition').textContent = d
-      ? (
-          d.moisture <= 30
-          ? 'DRY'
-          : d.moisture <= 70
-          ? 'MOIST'
-          : 'WET'
-        )
-      : '—';
-
-    // Raw ADC
-
-    $('raw').textContent = d
-      ? d.raw
-      : '—';
-
-    // Advice
-
-    $('advice').textContent = d
-      ? 'Last recorded reading'
-      : 'Waiting for first reading';
-
-    // Pump telemetry not available
-
-    for (const id of [
-      'pump',
-      'uptime',
-      'auto',
-      'cooldown',
-      'safety'
-    ]) {
-
-      $(id).textContent = '—';
+      $('footer').textContent =
+        'Waiting for first sensor reading';
 
     }
-
-    // Last updated timestamp
-
-    $('footer').textContent = d
-      ? 'Last synced ' +
-        new Date(d.created_at).toLocaleString(
-          'en-SG',
-          {
-            timeZone: 'Asia/Singapore'
-          }
-        ) +
-        ' (SGT) · Refreshes every 5 seconds'
-      : 'No readings stored yet';
 
     console.log(
-      'PlantSense refreshed:',
-      new Date().toLocaleTimeString()
+      'Historical readings loaded:',
+      data.length
     );
 
   } catch (error) {
 
-    $('connection').textContent =
-      'CLOUD UNAVAILABLE';
-
-    $('footer').textContent =
-      'Unable to refresh; displayed readings may be stale';
+    historyError = true;
 
     console.error(
-      'PlantSense refresh failed:',
+      'History loading failed:',
       error
     );
 
-  } finally {
+    if (latestReading) {
 
-    // Automatically refresh every 5 seconds
+      updateDashboard(latestReading);
 
-    setTimeout(poll, REFRESH_INTERVAL);
+    } else {
 
+      $('footer').textContent =
+        'Unable to load historical readings';
+
+    }
   }
 }
 
 // ======================================
-// Initialise Dashboard
+// Subscribe to Supabase Realtime
 // ======================================
 
-$('toggle').disabled = true;
-$('stop').disabled = true;
+function startRealtime() {
+
+  db.channel('plantsense-live')
+
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'sensor_readings',
+        filter: 'plant_id=eq.mint-01'
+      },
+
+      payload => {
+
+        const newReading = payload.new;
+
+        console.log(
+          'Realtime reading received:',
+          newReading
+        );
+
+        mergeReadings([newReading]);
+
+      }
+    )
+
+    .subscribe((status, error) => {
+
+      console.log(
+        'Realtime status:',
+        status
+      );
+
+      realtimeConnected =
+        status === 'SUBSCRIBED';
+
+      updateConnectionStatus();
+
+      if (status === 'SUBSCRIBED') {
+
+        console.log(
+          'PlantSense Realtime connected!'
+        );
+
+        // Load history after subscribing.
+        // Also recover missed readings
+        // following a reconnection.
+
+        loadHistory();
+
+      } else if (
+        status === 'CHANNEL_ERROR' ||
+        status === 'TIMED_OUT' ||
+        status === 'CLOSED'
+      ) {
+
+        console.error(
+          'Realtime connection issue:',
+          status,
+          error
+        );
+
+        $('footer').textContent =
+          'Realtime disconnected. ' +
+          'Displayed readings may be stale.';
+
+      }
+    });
+}
+
+// ======================================
+// Initialise PlantSense
+// ======================================
 
 window.addEventListener('resize', draw);
 
 draw();
 
-// Fetch immediately when website opens
+// Establish Realtime connection
 
-poll();
+startRealtime();
+
+// Load history even if Realtime is delayed
+
+loadHistory();
+
+// Check device freshness locally.
+// This does not make any API requests.
+
+setInterval(
+  updateConnectionStatus,
+  1000
+);
 
 </script>
 
