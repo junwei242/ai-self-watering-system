@@ -1,7 +1,730 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PlantSense — Mint</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#263e30;font:15px system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:30px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:16px}header{margin-bottom:35px}.brand{font-size:24px;font-weight:800;letter-spacing:-1px}small,.muted{color:#728174}h1{font-size:38px;letter-spacing:-1.8px;margin:8px 0}h2{font-size:20px;margin:0 0 18px}p{line-height:1.6}.pill{background:#e1ebda;border-radius:30px;padding:8px 13px;font-size:12px;font-weight:700}.hero{background:#dce8d5;border-radius:26px;padding:30px;display:flex;justify-content:space-between;align-items:center;overflow:hidden;margin:24px 0}.hero svg{width:190px;max-width:40%;height:auto}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card{background:#fff;border:1px solid #e3e8df;border-radius:20px;padding:24px;min-width:0}.large{font-size:34px;font-weight:750;letter-spacing:-1px;margin:12px 0}.track{height:9px;background:#e9eee5;border-radius:20px;overflow:hidden}.fill{height:100%;background:#578660;width:0%;transition:width .4s}.wide{grid-column:span 2}.chart{width:100%;height:230px;display:block}button{border:0;border-radius:12px;padding:13px 16px;font:inherit;font-weight:650;background:#315b40;color:white;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.stop{background:#f6e8e2;color:#9c4938}input{width:100%;padding:12px;border:1px solid #cbd6c9;border-radius:10px;font:inherit;margin:8px 0 12px}.controls{display:grid;gap:10px}.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:12px;color:#728174}footer{margin-top:25px;color:#728174;font-size:12px}@media(max-width:700px){main{padding:18px}.grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2}.hero{padding:20px}h1{font-size:30px}.card{padding:17px}.large{font-size:26px}}@media(max-width:390px){.grid{grid-template-columns:1fr}.wide{grid-column:span 1}}
-</style></head><body><main><header><div class="brand">✳ PlantSense</div><span class="pill" id="connection">DEMO MODE</span></header><small>MY GARDEN / PLANT 01</small><section class="hero"><div><span class="pill">HERB · MINT</span><h1>Meet your mint.</h1><p>Fresh leaves, healthy roots.<br>A little care goes a long way.</p><small>Mentha spp. · Plant 01</small></div><svg viewBox="0 0 200 210" aria-label="Illustrated mint plant"><g fill="none" stroke="#426a46" stroke-width="4" stroke-linecap="round"><path d="M100 160 Q80 85 110 15 M100 155 Q140 90 150 45 M100 155 Q55 110 40 60"/></g><g fill="#629367" stroke="#426a46" stroke-width="1.5"><path d="M105 65 Q50 65 48 20 Q95 17 105 65Z"/><path d="M108 42 Q105 2 150 3 Q156 37 108 42Z"/><path d="M96 105 Q40 110 28 65 Q80 60 96 105Z"/><path d="M113 113 Q112 60 167 65 Q167 105 113 113Z"/><path d="M139 78 Q140 35 183 31 Q185 70 139 78Z"/><path d="M69 116 Q18 125 10 86 Q52 80 69 116Z"/></g><path d="M55 151 H145 L133 205 H67Z" fill="#c58d68"/><rect x="49" y="145" width="102" height="15" rx="5" fill="#d6a17e"/></svg></section><div class="grid"><section class="card"><small>SOIL MOISTURE</small><div class="large" id="moisture">62.4%</div><div class="track"><div class="fill" id="fill" style="width:62.4%"></div></div><p class="muted">Relative sensor reading</p></section><section class="card"><small>SOIL CONDITION</small><div class="large" id="condition">Moist</div><p class="muted" id="advice">Above watering threshold</p></section><section class="card"><small>PUMP SIGNAL</small><div class="large" id="pump">OFF</div><p class="muted">Not a water-flow measurement</p></section><section class="card wide"><div class="row"><h2>Moisture trends</h2><small>Recent readings</small></div><canvas class="chart" id="chart"></canvas><div class="legend"><span>● Moisture</span><span>– Dry: 30%</span><span>– Wet: 70%</span></div><p class="muted">Stored cloud history · latest 300 readings</p></section><section class="card"><h2>Watering settings</h2><div class="row"><small>Automatic watering</small><strong id="auto">OFF</strong></div><p>Cooldown: <strong id="cooldown">Ready</strong><br>Safety: <strong id="safety">Normal</strong></p><div class="controls"><button id="toggle" disabled>Enable automatic watering</button><button class="stop" id="stop" disabled>Stop &amp; disable auto</button></div><p class="muted">2-second pulses · 60-second cooldown · 3 cycles per 12-hour window</p><small id="message"></small></section><section class="card"><small>RAW ADC</small><div class="large" id="raw">1702</div></section><section class="card"><small>SYSTEM UPTIME</small><div class="large" id="uptime">—</div></section><section class="card"><small>MINT CARE</small><p>Keep soil evenly moist, with good drainage. Avoid standing water.</p><small>Thresholds are prototype settings, not validated mint-specific targets.</small></section></div><footer id="footer">Connecting to cloud…</footer></main><script>
-const $=id=>document.getElementById(id);let points=[];function draw(){const c=$('chart'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext('2d');x.scale(d,d);let w=r.width,h=r.height,L=37,R=w-12,T=12,B=h-20;const y=v=>B-(B-T)*v/100; x.font='11px system-ui';for(let v=0;v<=100;v+=25){x.strokeStyle='#e5eae2';x.beginPath();x.moveTo(L,y(v));x.lineTo(R,y(v));x.stroke();x.fillStyle='#728174';x.fillText(v+'%',0,y(v)+4)}for(const [v,col] of [[30,'#c68b6b'],[70,'#8aa9bb']]){x.strokeStyle=col;x.setLineDash([5,5]);x.beginPath();x.moveTo(L,y(v));x.lineTo(R,y(v));x.stroke()}x.setLineDash([]);x.strokeStyle='#578660';x.lineWidth=2.5;x.beginPath();points.forEach((p,i)=>{let px=L+(R-L)*i/Math.max(1,points.length-1);if(!i||p.t-points[i-1].t>180000)x.moveTo(px,y(p.v));else x.lineTo(px,y(p.v))});x.stroke();if(points.length===1){x.beginPath();x.arc(L,y(points[0].v),3,0,Math.PI*2);x.fillStyle='#578660';x.fill()}}function fmt(s){return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,'0')).join(':')}
-$('toggle').disabled=true;$('stop').disabled=true;$('message').textContent='Watering controls remain local to the ESP32.';
-async function poll(){try{const r=await fetch('/api/readings',{cache:'no-store'});if(!r.ok)throw Error();const rows=await r.json();points=rows.map(d=>({v:d.moisture,t:Date.parse(d.created_at)}));draw();const d=rows.at(-1);const online=d&&Date.now()-Date.parse(d.created_at)<180000;$('connection').textContent=online?'● RECENT DEVICE DATA':'DEVICE OFFLINE / NO RECENT DATA';$('moisture').textContent=d?d.moisture.toFixed(1)+'%':'—';$('fill').style.width=d?d.moisture+'%':'0%';$('condition').textContent=d?(d.moisture<=30?'DRY':d.moisture<=70?'MOIST':'WET'):'—';$('raw').textContent=d?d.raw:'—';$('advice').textContent=d?'Last recorded reading':'Waiting for first reading';for(const id of ['pump','uptime','auto','cooldown','safety'])$(id).textContent='—';$('footer').textContent=d?'Last synced '+new Date(d.created_at).toLocaleString():'No readings stored yet';}catch(e){$('connection').textContent='CLOUD UNAVAILABLE';$('footer').textContent='Unable to refresh; displayed readings may be stale';}finally{setTimeout(poll,15000)}}
-for(const id of ['moisture','condition','pump','raw','uptime','auto','cooldown','safety'])$(id).textContent='—';$('fill').style.width='0%';$('connection').textContent='CONNECTING';$('advice').textContent='Waiting for cloud';window.addEventListener('resize',draw);draw();poll();</script></body></html>
+
+<!doctype html>
+<html lang="en">
+
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlantSense — Mint</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f5f6ef;
+  color: #263e30;
+  font: 15px system-ui, sans-serif;
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 30px;
+}
+
+header, nav, .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+header {
+  margin-bottom: 35px;
+}
+
+.brand {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+small, .muted {
+  color: #728174;
+}
+
+h1 {
+  font-size: 38px;
+  letter-spacing: -1.8px;
+  margin: 8px 0;
+}
+
+h2 {
+  font-size: 20px;
+  margin: 0 0 18px;
+}
+
+p {
+  line-height: 1.6;
+}
+
+.pill {
+  background: #e1ebda;
+  border-radius: 30px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hero {
+  background: #dce8d5;
+  border-radius: 26px;
+  padding: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  overflow: hidden;
+  margin: 24px 0;
+}
+
+.hero svg {
+  width: 190px;
+  max-width: 40%;
+  height: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e3e8df;
+  border-radius: 20px;
+  padding: 24px;
+  min-width: 0;
+}
+
+.large {
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  margin: 12px 0;
+}
+
+.track {
+  height: 9px;
+  background: #e9eee5;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: #578660;
+  width: 0%;
+  transition: width .4s;
+}
+
+.wide {
+  grid-column: span 2;
+}
+
+.chart {
+  width: 100%;
+  height: 230px;
+  display: block;
+}
+
+button {
+  border: 0;
+  border-radius: 12px;
+  padding: 13px 16px;
+  font: inherit;
+  font-weight: 650;
+  background: #315b40;
+  color: white;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.stop {
+  background: #f6e8e2;
+  color: #9c4938;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd6c9;
+  border-radius: 10px;
+  font: inherit;
+  margin: 8px 0 12px;
+}
+
+.controls {
+  display: grid;
+  gap: 10px;
+}
+
+.legend {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #728174;
+}
+
+footer {
+  margin-top: 25px;
+  color: #728174;
+  font-size: 12px;
+}
+
+@media(max-width: 700px) {
+  main {
+    padding: 18px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .wide {
+    grid-column: span 2;
+  }
+
+  .hero {
+    padding: 20px;
+  }
+
+  h1 {
+    font-size: 30px;
+  }
+
+  .card {
+    padding: 17px;
+  }
+
+  .large {
+    font-size: 26px;
+  }
+}
+
+@media(max-width: 390px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wide {
+    grid-column: span 1;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<main>
+
+<header>
+  <div class="brand">✳ PlantSense</div>
+  <span class="pill" id="connection">CONNECTING</span>
+</header>
+
+<small>MY GARDEN / PLANT 01</small>
+
+<section class="hero">
+
+  <div>
+    <span class="pill">HERB · MINT</span>
+
+    <h1>Meet your mint.</h1>
+
+    <p>
+      Fresh leaves, healthy roots.<br>
+      A little care goes a long way.
+    </p>
+
+    <small>Mentha spp. · Plant 01</small>
+  </div>
+
+  <svg viewBox="0 0 200 210"
+       aria-label="Illustrated mint plant">
+
+    <g fill="none"
+       stroke="#426a46"
+       stroke-width="4"
+       stroke-linecap="round">
+
+      <path d="M100 160 Q80 85 110 15
+               M100 155 Q140 90 150 45
+               M100 155 Q55 110 40 60"/>
+
+    </g>
+
+    <g fill="#629367"
+       stroke="#426a46"
+       stroke-width="1.5">
+
+      <path d="M105 65 Q50 65 48 20 Q95 17 105 65Z"/>
+      <path d="M108 42 Q105 2 150 3 Q156 37 108 42Z"/>
+      <path d="M96 105 Q40 110 28 65 Q80 60 96 105Z"/>
+      <path d="M113 113 Q112 60 167 65 Q167 105 113 113Z"/>
+      <path d="M139 78 Q140 35 183 31 Q185 70 139 78Z"/>
+      <path d="M69 116 Q18 125 10 86 Q52 80 69 116Z"/>
+
+    </g>
+
+    <path d="M55 151 H145 L133 205 H67Z"
+          fill="#c58d68"/>
+
+    <rect x="49" y="145"
+          width="102" height="15"
+          rx="5" fill="#d6a17e"/>
+
+  </svg>
+
+</section>
+
+<div class="grid">
+
+  <!-- Soil Moisture -->
+
+  <section class="card">
+
+    <small>SOIL MOISTURE</small>
+
+    <div class="large" id="moisture">—</div>
+
+    <div class="track">
+      <div class="fill" id="fill"></div>
+    </div>
+
+    <p class="muted">
+      Relative sensor reading
+    </p>
+
+  </section>
+
+  <!-- Soil Condition -->
+
+  <section class="card">
+
+    <small>SOIL CONDITION</small>
+
+    <div class="large" id="condition">—</div>
+
+    <p class="muted" id="advice">
+      Waiting for cloud
+    </p>
+
+  </section>
+
+  <!-- Pump Status -->
+
+  <section class="card">
+
+    <small>PUMP SIGNAL</small>
+
+    <div class="large" id="pump">—</div>
+
+    <p class="muted">
+      Not a water-flow measurement
+    </p>
+
+  </section>
+
+  <!-- Moisture Graph -->
+
+  <section class="card wide">
+
+    <div class="row">
+      <h2>Moisture trends</h2>
+      <small>Recent readings</small>
+    </div>
+
+    <canvas class="chart" id="chart"></canvas>
+
+    <div class="legend">
+      <span>● Moisture</span>
+      <span>– Dry: 30%</span>
+      <span>– Wet: 70%</span>
+    </div>
+
+    <p class="muted">
+      Stored cloud history · latest 300 readings
+    </p>
+
+  </section>
+
+  <!-- Watering Settings -->
+
+  <section class="card">
+
+    <h2>Watering settings</h2>
+
+    <div class="row">
+      <small>Automatic watering</small>
+      <strong id="auto">—</strong>
+    </div>
+
+    <p>
+      Cooldown: <strong id="cooldown">—</strong>
+      <br>
+      Safety: <strong id="safety">—</strong>
+    </p>
+
+    <div class="controls">
+
+      <button id="toggle" disabled>
+        Enable automatic watering
+      </button>
+
+      <button class="stop" id="stop" disabled>
+        Stop &amp; disable auto
+      </button>
+
+    </div>
+
+    <p class="muted">
+      2-second pulses · 60-second cooldown ·
+      3 cycles per 12-hour window
+    </p>
+
+    <small id="message">
+      Watering controls remain local to the ESP32.
+    </small>
+
+  </section>
+
+  <!-- Raw Sensor Value -->
+
+  <section class="card">
+
+    <small>RAW ADC</small>
+
+    <div class="large" id="raw">—</div>
+
+  </section>
+
+  <!-- System Uptime -->
+
+  <section class="card">
+
+    <small>SYSTEM UPTIME</small>
+
+    <div class="large" id="uptime">—</div>
+
+  </section>
+
+  <!-- Plant Care -->
+
+  <section class="card">
+
+    <small>MINT CARE</small>
+
+    <p>
+      Keep soil evenly moist, with good drainage.
+      Avoid standing water.
+    </p>
+
+    <small>
+      Thresholds are prototype settings,
+      not validated mint-specific targets.
+    </small>
+
+  </section>
+
+</div>
+
+<footer id="footer">
+  Connecting to cloud…
+</footer>
+
+</main>
+
+<script>
+
+// ======================================
+// Configuration
+// ======================================
+
+const REFRESH_INTERVAL = 5000;
+const OFFLINE_THRESHOLD = 180000;
+
+const $ = id => document.getElementById(id);
+
+let points = [];
+
+// ======================================
+// Draw Moisture Graph
+// ======================================
+
+function draw() {
+
+  const c = $('chart');
+  const r = c.getBoundingClientRect();
+  const d = window.devicePixelRatio || 1;
+
+  c.width = r.width * d;
+  c.height = r.height * d;
+
+  const x = c.getContext('2d');
+
+  x.scale(d, d);
+
+  const w = r.width;
+  const h = r.height;
+
+  const L = 37;
+  const R = w - 12;
+  const T = 12;
+  const B = h - 20;
+
+  const y = v => B - (B - T) * v / 100;
+
+  x.font = '11px system-ui';
+
+  // Horizontal grid lines
+
+  for (let v = 0; v <= 100; v += 25) {
+
+    x.strokeStyle = '#e5eae2';
+
+    x.beginPath();
+    x.moveTo(L, y(v));
+    x.lineTo(R, y(v));
+    x.stroke();
+
+    x.fillStyle = '#728174';
+    x.fillText(v + '%', 0, y(v) + 4);
+  }
+
+  // Dry and wet threshold lines
+
+  for (const [v, col] of [
+    [30, '#c68b6b'],
+    [70, '#8aa9bb']
+  ]) {
+
+    x.strokeStyle = col;
+    x.setLineDash([5, 5]);
+
+    x.beginPath();
+    x.moveTo(L, y(v));
+    x.lineTo(R, y(v));
+    x.stroke();
+  }
+
+  x.setLineDash([]);
+
+  // Moisture readings
+
+  x.strokeStyle = '#578660';
+  x.lineWidth = 2.5;
+
+  x.beginPath();
+
+  points.forEach((p, i) => {
+
+    const px =
+      L + (R - L) * i /
+      Math.max(1, points.length - 1);
+
+    if (!i || p.t - points[i - 1].t > 180000) {
+
+      x.moveTo(px, y(p.v));
+
+    } else {
+
+      x.lineTo(px, y(p.v));
+
+    }
+
+  });
+
+  x.stroke();
+
+  // Display single reading as a dot
+
+  if (points.length === 1) {
+
+    x.beginPath();
+
+    x.arc(
+      L,
+      y(points[0].v),
+      3,
+      0,
+      Math.PI * 2
+    );
+
+    x.fillStyle = '#578660';
+    x.fill();
+  }
+}
+
+// ======================================
+// Fetch Latest Cloud Readings
+// ======================================
+
+async function poll() {
+
+  try {
+
+    const response = await fetch(
+      '/api/readings',
+      {
+        cache: 'no-store'
+      }
+    );
+
+    if (!response.ok) {
+
+      throw new Error(
+        'HTTP ' + response.status
+      );
+
+    }
+
+    const rows = await response.json();
+
+    if (!Array.isArray(rows)) {
+
+      throw new Error('Invalid API response');
+
+    }
+
+    // Update graph
+
+    points = rows.map(d => ({
+      v: d.moisture,
+      t: Date.parse(d.created_at)
+    }));
+
+    draw();
+
+    // Get latest reading
+
+    const d = rows.at(-1);
+
+    const online =
+      d &&
+      Date.now() - Date.parse(d.created_at)
+      < OFFLINE_THRESHOLD;
+
+    // Connection status
+
+    $('connection').textContent = online
+      ? '● RECENT DEVICE DATA'
+      : 'DEVICE OFFLINE / NO RECENT DATA';
+
+    // Moisture percentage
+
+    $('moisture').textContent = d
+      ? d.moisture.toFixed(1) + '%'
+      : '—';
+
+    // Moisture progress bar
+
+    $('fill').style.width = d
+      ? d.moisture + '%'
+      : '0%';
+
+    // Soil condition
+
+    $('condition').textContent = d
+      ? (
+          d.moisture <= 30
+          ? 'DRY'
+          : d.moisture <= 70
+          ? 'MOIST'
+          : 'WET'
+        )
+      : '—';
+
+    // Raw ADC
+
+    $('raw').textContent = d
+      ? d.raw
+      : '—';
+
+    // Advice
+
+    $('advice').textContent = d
+      ? 'Last recorded reading'
+      : 'Waiting for first reading';
+
+    // Pump telemetry not available
+
+    for (const id of [
+      'pump',
+      'uptime',
+      'auto',
+      'cooldown',
+      'safety'
+    ]) {
+
+      $(id).textContent = '—';
+
+    }
+
+    // Last updated timestamp
+
+    $('footer').textContent = d
+      ? 'Last synced ' +
+        new Date(d.created_at).toLocaleString(
+          'en-SG',
+          {
+            timeZone: 'Asia/Singapore'
+          }
+        ) +
+        ' (SGT) · Refreshes every 5 seconds'
+      : 'No readings stored yet';
+
+    console.log(
+      'PlantSense refreshed:',
+      new Date().toLocaleTimeString()
+    );
+
+  } catch (error) {
+
+    $('connection').textContent =
+      'CLOUD UNAVAILABLE';
+
+    $('footer').textContent =
+      'Unable to refresh; displayed readings may be stale';
+
+    console.error(
+      'PlantSense refresh failed:',
+      error
+    );
+
+  } finally {
+
+    // Automatically refresh every 5 seconds
+
+    setTimeout(poll, REFRESH_INTERVAL);
+
+  }
+}
+
+// ======================================
+// Initialise Dashboard
+// ======================================
+
+$('toggle').disabled = true;
+$('stop').disabled = true;
+
+window.addEventListener('resize', draw);
+
+draw();
+
+// Fetch immediately when website opens
+
+poll();
+
+</script>
+
+</body>
+</html>
